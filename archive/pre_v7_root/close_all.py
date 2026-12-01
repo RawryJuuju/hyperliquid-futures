@@ -2,7 +2,7 @@
 # Author: Juuju  |  X: @Juujutsu_  |  Telegram: @Juujutsuu
 """
 Close all open positions at current market price, record to trade ledger,
-update equity. Works on shadow state.
+update equity. Works on the runtime state file.
 """
 import json, os, urllib.request
 from datetime import datetime, timezone, timedelta

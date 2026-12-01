@@ -61,16 +61,24 @@ def aggregate(trades):
     return daily
 
 
-def build_calendar_html(daily):
+def build_calendar_html(daily, month=None):
     trades = load_trades()
     if trades:
         months = sorted({t["_day"][:7] for t in trades})
     else:
         months = [datetime.now(WIB).strftime("%Y-%m")]
 
-    # default bulan terbaru
-    cur_month = months[-1]
+    # requested month wins if it has data; otherwise fall back to the newest
+    cur_month: str = month if (month and month in months) else months[-1]
     y, m = int(cur_month[:4]), int(cur_month[5:7])
+
+    # neighbours for prev/next navigation
+    idx = months.index(cur_month)
+    prev_month = months[idx - 1] if idx > 0 else None
+    next_month = months[idx + 1] if idx < len(months) - 1 else None
+    dt_cur = datetime(y, m, 1)
+    prev_label = (dt_cur - timedelta(days=1)).strftime("%b %Y")
+    next_label = (dt_cur + timedelta(days=32)).strftime("%b %Y")
 
     first_weekday, days_in_month = calendar.monthrange(y, m)
     month_label = datetime(y, m, 1).strftime("%B %Y")
@@ -95,11 +103,11 @@ def build_calendar_html(daily):
             continue
         usd = d["usd"]
         cls = "pos" if usd > 0 else ("neg" if usd < 0 else "flat")
-        sign = "+" if usd > 0 else ""
+        sign = "+" if usd > 0 else ("-" if usd < 0 else "")
         cells.append(
             f'<div class="cal-cell {cls}" onclick="showDay(\'{key}\')">'
             f'<div class="cd-num">{day}</div>'
-            f'<div class="cd-pnl">{sign}{usd:.2f}</div>'
+            f'<div class="cd-pnl">{sign}${abs(usd):.2f}</div>'
             f'<div class="cd-meta">{d["n"]}t · {d["R"]:+.1f}R</div>'
             f'</div>'
         )
@@ -160,6 +168,12 @@ h1{{font-family:var(--head);font-size:20px;font-weight:600;letter-spacing:-.02em
 
 .calhead{{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}}
 .month{{font-family:var(--head);font-size:17px;font-weight:600}}
+.mnav{{display:flex;align-items:center;gap:8px}}
+.mbtn{{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:32px;padding:0 11px;
+ border:1px solid var(--line);border-radius:7px;color:var(--txt2);text-decoration:none;font-family:var(--mono);
+ font-size:12px;transition:.18s}}
+.mbtn:hover{{color:var(--cyan);border-color:rgba(34,211,238,.4);background:rgba(34,211,238,.06)}}
+.mbtn.off{{opacity:.25;pointer-events:none}}
 select{{background:var(--bg2);border:1px solid var(--line);color:var(--txt);padding:7px 11px;border-radius:7px;
  font-family:var(--mono);font-size:11px;cursor:pointer}}
 select:hover{{border-color:var(--txt3)}}
@@ -232,18 +246,22 @@ tbody tr:hover{{background:rgba(255,255,255,.02)}}
   <div class="summary">
     <div class="sc"><div class="l">Total PnL</div>
       <div class="v" style="color:{'var(--green)' if total_usd>=0 else 'var(--red)'}">
-      {'+' if total_usd>=0 else ''}{total_usd:.2f}</div></div>
+      {'+' if total_usd>=0 else '-'}${abs(total_usd):,.2f}</div></div>
     <div class="sc"><div class="l">Total Trades</div><div class="v">{total_n}</div></div>
     <div class="sc"><div class="l">Green Days</div><div class="v" style="color:var(--green)">{green_days}</div></div>
     <div class="sc"><div class="l">Red Days</div><div class="v" style="color:var(--red)">{red_days}</div></div>
     <div class="sc"><div class="l">This Month</div>
       <div class="v" style="color:{'var(--green)' if m_usd>=0 else 'var(--red)'}">
-      {'+' if m_usd>=0 else ''}{m_usd:.2f}</div></div>
+      {'+' if m_usd>=0 else '-'}${abs(m_usd):,.2f}</div></div>
   </div>
 
   <div class="calhead">
     <div class="month">{month_label} — {m_n} trades · {m_w}W/{m_l}L · {m_R:+.1f}R</div>
-    <select onchange="location.href='/calendar?m='+this.value">{month_opts}</select>
+    <div class="mnav">
+      <a class="mbtn{' off' if not prev_month else ''}" href="/calendar?m={prev_month or cur_month}" title="Previous month">←</a>
+      <select onchange="location.href='/calendar?m='+this.value">{month_opts}</select>
+      <a class="mbtn{' off' if not next_month else ''}" href="/calendar?m={next_month or cur_month}" title="Next month">→</a>
+    </div>
   </div>
 
   <div class="weekdays">
@@ -276,7 +294,7 @@ function showDay(k){{
     d.n + ' trades · ' + d.w + 'W / ' + d.l + 'L · ' + (d.R>=0?'+':'') + d.R + 'R';
   const color = d.usd>=0 ? 'var(--green)' : 'var(--red)';
   document.getElementById('mgrid').innerHTML = `
-    <div class="mc"><div class="l">Net PnL</div><div class="v" style="color:${{color}}">${{d.usd>=0?'+':''}}${{d.usd.toFixed(2)}}</div></div>
+    <div class="mc"><div class="l">Net PnL</div><div class="v" style="color:${{color}}">${{d.usd>=0?'+':'-'}}$${{Math.abs(d.usd).toFixed(2)}}</div></div>
     <div class="mc"><div class="l">Trades</div><div class="v">${{d.n}}</div></div>
     <div class="mc"><div class="l">Win Rate</div><div class="v">${{d.n?((d.w/d.n*100).toFixed(0)):0}}%</div></div>
     <div class="mc"><div class="l">Total R</div><div class="v" style="color:${{color}}">${{d.R>=0?'+':''}}${{d.R}}</div></div>`;
@@ -288,7 +306,7 @@ function showDay(k){{
       <td style="color:var(--txt2)">${{t.strat}}</td>
       <td style="color:var(--txt3)">${{t.kind}}</td>
       <td style="color:${{t.R>=0?'var(--green)':'var(--red)'}}">${{t.R>=0?'+':''}}${{t.R}}</td>
-      <td style="color:${{t.usd>=0?'var(--green)':'var(--red)'}}">${{t.usd>=0?'+':''}}${{t.usd.toFixed(2)}}</td>
+      <td style="color:${{t.usd>=0?'var(--green)':'var(--red)'}}">${{t.usd>=0?'+':'-'}}$${{Math.abs(t.usd).toFixed(2)}}</td>
     </tr>`).join('');
   document.getElementById('ov').classList.add('on');
 }}
@@ -301,7 +319,7 @@ document.addEventListener('keydown', e => {{ if(e.key==='Escape') hideDay(); }})
 def render(month=None):
     trades = load_trades()
     daily = aggregate(trades)
-    return build_calendar_html(daily)
+    return build_calendar_html(daily, month=month)
 
 
 if __name__ == "__main__":

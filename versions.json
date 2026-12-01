@@ -7,7 +7,7 @@
       "start": "2026-11-18T09:10:00.000000+07:00",
       "end": null,
       "initial_equity": 1063.39,
-      "final_equity": 1179.4,
+      "final_equity": 1302.23,
       "released": "2026-11-18T09:10:00.000000+07:00",
       "closed": null,
       "summary": "Critical session multiplier recalibration based on v1.8 live data (74 trades). EU session (08-14 WIB) identified as toxic: 7.1% WR, -$38.13, -1.418 avg R. ASIA session (04-08 WIB) identified as golden: 85.7% WR, +$8.60, +0.607 avg R. Updated multipliers: ASIA SMC/Breakout 1.0x (was 0.5/1.0), EU SMC 0.3x/Breakout 0.0x (was 1.0/1.0). Hybrid TP/SL: Structure-based targets (next 15m/1h swing ≥2.5R) + ATR trailing (1×ATR_15m after +1.5R). Exit management (BE + partial) DISABLED per backtest evidence (baseline +162.9R vs current -364.3R).",

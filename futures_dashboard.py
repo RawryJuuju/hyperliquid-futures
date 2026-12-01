@@ -24,6 +24,10 @@ EQUITY_LOG = os.path.join(BASE_DIR, "equity_curve.jsonl")
 CFG_FILE = os.path.join(BASE_DIR, "strategy_config.json")
 KILL_SWITCH = os.path.join(BASE_DIR, "STOP_TRADING")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
+PAPER_STATE = os.path.join(BASE_DIR, "paper_state.json")
+PAPER_TRADES = os.path.join(BASE_DIR, "paper_trades.jsonl")
+PAPER_FILLS = os.path.join(BASE_DIR, "paper_fills.jsonl")
+SLIP_LOG = os.path.join(BASE_DIR, "slippage_log.jsonl")
 HL = "https://api.hyperliquid.xyz"
 
 COINS = ["WLD", "INJ", "ZEC", "NEAR", "HYPE", "ENA", "PUMP"]
@@ -298,6 +302,71 @@ async def api_control(request: Request):
     raise HTTPException(status_code=400, detail="unknown action")
 
 
+@app.get("/api/execution")
+def api_execution():
+    """Fee + slippage stats for the UI: maker share, bps, friction breakdown."""
+    import statistics as _st
+
+    # ── paper book (realistic fills) ──────────────────────────
+    pstate = read_json(PAPER_STATE, {})
+    ptrades = [r for r in read_lines(PAPER_TRADES) if r.get("event") == "close"]
+    fills = [f for f in read_lines(PAPER_FILLS) if f.get("filled")]
+
+    maker = sum(1 for f in fills if f.get("is_maker"))
+    taker = sum(1 for f in fills if not f.get("is_maker"))
+    maker_share = (maker / (maker + taker) * 100) if (maker + taker) else 0
+
+    fees_total = sum(t.get("fees", 0) for t in ptrades)
+    gross_total = sum(t.get("gross", 0) for t in ptrades)
+    net_total = sum(t.get("net", 0) for t in ptrades)
+    entry_slips = [t["entry_slip_bps"] for t in ptrades if "entry_slip_bps" in t]
+    exit_slips = [t["exit_slip_bps"] for t in ptrades if "exit_slip_bps" in t]
+
+    # ── live L2 slippage monitor ──────────────────────────────
+    slip_rows = read_lines(SLIP_LOG)[-120:]
+    rt_bps = [r["rt_bps"] for r in slip_rows if "rt_bps" in r]
+    spread_bps = [r["spread_bps"] for r in slip_rows if "spread_bps" in r]
+
+    # ── friction model constants ──────────────────────────────
+    model = {
+        "taker_fee_pct": 0.045,
+        "maker_fee_pct": 0.015,
+        "taker_rt_pct": 0.090,
+        "maker_taker_rt_pct": 0.060,
+        "maker_rt_pct": 0.030,
+        "measured_slip_rt_pct": round(_st.mean(rt_bps) / 100, 4) if rt_bps else None,
+        "breakeven_stop_slip_pct": 0.0993,
+        "median_stop_pct": 0.590,
+    }
+
+    return JSONResponse({
+        "paper": {
+            "equity": round(pstate.get("equity", 0), 2),
+            "trades": len(ptrades),
+            "open": len(pstate.get("open", {})),
+            "gross": round(gross_total, 2),
+            "fees": round(fees_total, 2),
+            "net": round(net_total, 2),
+            "fee_pct_of_gross": round(fees_total / abs(gross_total) * 100, 1) if gross_total else 0,
+            "maker_fills": maker,
+            "taker_fills": taker,
+            "maker_share_pct": round(maker_share, 1),
+            "avg_entry_slip_bps": round(_st.mean(entry_slips), 2) if entry_slips else None,
+            "avg_exit_slip_bps": round(_st.mean(exit_slips), 2) if exit_slips else None,
+        },
+        "live_slip": {
+            "samples": len(rt_bps),
+            "avg_rt_bps": round(_st.mean(rt_bps), 2) if rt_bps else None,
+            "min_rt_bps": round(min(rt_bps), 2) if rt_bps else None,
+            "max_rt_bps": round(max(rt_bps), 2) if rt_bps else None,
+            "avg_spread_bps": round(_st.mean(spread_bps), 2) if spread_bps else None,
+            "latest_ts": slip_rows[-1]["ts"] if slip_rows else None,
+        },
+        "model": model,
+        "server_time": datetime.now(tz=WIB).strftime("%H:%M:%S WIB"),
+    }, headers={"X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAMEORIGIN"})
+
+
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def index():
     p = os.path.join(STATIC_DIR, "about.html")
@@ -324,12 +393,12 @@ def versions_page():
 
 
 @app.api_route("/calendar", methods=["GET", "HEAD"], response_class=HTMLResponse)
-def calendar_page():
+def calendar_page(m: str | None = None):
     try:
         import importlib
         import calendar_gen
         importlib.reload(calendar_gen)
-        return HTMLResponse(calendar_gen.render())
+        return HTMLResponse(calendar_gen.render(month=m))
     except Exception as e:
         return HTMLResponse(f"<h1>Calendar error</h1><pre>{e}</pre>", status_code=500)
 
@@ -604,6 +673,20 @@ a.pill{display:inline-flex;align-items:center;gap:4px}
       <div class="kv"><span class="k">Realized PnL</span><span class="v" id="tsPnl">—</span></div>
       <div class="kv"><span class="k">Profit factor</span><span class="v" id="tsPF">—</span></div>
       <div class="kv"><span class="k">Unrealized</span><span class="v" id="tsUnreal">—</span></div>
+    </div>
+    <div class="rp">
+      <div class="rp-t">Execution Cost <span id="execTag" style="font-size:9px;color:var(--txt3)"></span></div>
+      <div class="kv"><span class="k">Fee taker</span><span class="v">0.045%</span></div>
+      <div class="kv"><span class="k">Fee maker</span><span class="v">0.015%</span></div>
+      <div class="kv"><span class="k">Round-trip taker</span><span class="v">0.090%</span></div>
+      <div class="kv"><span class="k">Maker share</span><span class="v" id="exMaker">—</span></div>
+      <div class="kv"><span class="k">Entry slip</span><span class="v" id="exSlipIn">—</span></div>
+      <div class="kv"><span class="k">Exit slip</span><span class="v" id="exSlipOut">—</span></div>
+      <div class="kv"><span class="k">Live book RT</span><span class="v" id="exLive">—</span></div>
+      <div class="kv"><span class="k">Fees paid</span><span class="v" id="exFees">—</span></div>
+      <div class="kv"><span class="k">Fee / gross</span><span class="v" id="exFeePct">—</span></div>
+      <div class="kv"><span class="k">Net / gross</span><span class="v" id="exNetGross">—</span></div>
+      <div class="kv"><span class="k">Breakeven stop slip</span><span class="v" id="exBE">0.099%</span></div>
     </div>
     <div class="rp">
       <div class="rp-t">Equity Curve <span id="eqTag" style="font-size:9px;color:var(--txt3)"></span></div>
@@ -1284,10 +1367,39 @@ async function poll(){
   }catch(e){}
 }
 
+/* ---------- EXECUTION COST ---------- */
+function fmtBps(v){ return (v===null||v===undefined) ? '—' : (v>=0?'+':'')+v.toFixed(2)+' bps'; }
+function putKV(id, txt){
+  const el=document.getElementById(id); if(el) el.textContent=txt;
+}
+async function pollExec(){
+  try{
+    const r=await fetch('/api/execution');
+    const d=await r.json();
+    const p=d.paper||{}, ls=d.live_slip||{}, m=d.model||{};
+
+    putKV('exMaker', p.maker_fills!==undefined
+      ? p.maker_share_pct.toFixed(0)+'% ('+p.maker_fills+'M/'+p.taker_fills+'T)' : '—');
+    putKV('exSlipIn',  fmtBps(p.avg_entry_slip_bps));
+    putKV('exSlipOut', fmtBps(p.avg_exit_slip_bps));
+    putKV('exLive', (ls.avg_rt_bps!==null && ls.avg_rt_bps!==undefined)
+      ? ls.avg_rt_bps.toFixed(2)+' bps ('+(ls.avg_rt_bps/100).toFixed(4)+'%)' : '—');
+    putKV('exFees', p.fees!==undefined ? '$'+p.fees.toFixed(2) : '—');
+    putKV('exFeePct', (p.fee_pct_of_gross!==undefined && p.gross)
+      ? p.fee_pct_of_gross.toFixed(1)+'%' : '—');
+    putKV('exNetGross', p.gross
+      ? (p.net>=0?'+':'')+'$'+p.net.toFixed(2)+' / '+(p.gross>=0?'+':'')+'$'+p.gross.toFixed(2) : '—');
+    putKV('exBE', (m.breakeven_stop_slip_pct||0).toFixed(3)+'%');
+    const tag=document.getElementById('execTag');
+    if(tag) tag.textContent = ls.samples ? ls.samples+' samples · '+d.server_time : 'no live data';
+  }catch(e){}
+}
+
 window.addEventListener('load',()=>{
-  initWatch(); initChart(); initResize(); loadCandles(); poll();
+  initWatch(); initChart(); initResize(); loadCandles(); poll(); pollExec();
   setInterval(loadCandles,6000);
   setInterval(poll,2000);
+  setInterval(pollExec,10000);
 });
 </script></body></html>"""
 

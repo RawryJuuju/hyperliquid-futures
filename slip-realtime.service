@@ -1,0 +1,19 @@
+[Unit]
+# Author: Juuju  |  X: @Juujutsu_  |  Telegram: @Juujutsuu
+Description=Hyperliquid L2 slippage monitor (live book probe)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/hl-futures-engine
+Environment=NOTIONAL=246
+ExecStart=/home/ubuntu/hl-futures-engine/.venv/bin/python /home/ubuntu/hl-futures-engine/slip_realtime.py --watch
+Restart=always
+RestartSec=15
+StandardOutput=append:/home/ubuntu/hl-futures-engine/slip_realtime.log
+StandardError=append:/home/ubuntu/hl-futures-engine/slip_realtime.log
+
+[Install]
+WantedBy=multi-user.target

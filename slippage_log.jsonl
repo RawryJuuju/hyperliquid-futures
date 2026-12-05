@@ -12036,3 +12036,7 @@
 {"ts": "2026-11-30T02:01:33+07:00", "rt_bps": 1.129, "spread_bps": 0.876, "buy_bps": 0.645, "sell_bps": 0.485, "n_coins": 16}
 {"ts": "2026-11-30T02:01:47+07:00", "rt_bps": 1.17, "spread_bps": 0.737, "buy_bps": 0.658, "sell_bps": 0.512, "n_coins": 16}
 {"ts": "2026-11-30T02:02:02+07:00", "rt_bps": 0.759, "spread_bps": 0.75, "buy_bps": 0.384, "sell_bps": 0.376, "n_coins": 16}
+{"ts": "2026-12-05T19:13:27+07:00", "rt_bps": 3.401, "spread_bps": 2.812, "buy_bps": 1.532, "sell_bps": 1.869, "n_coins": 16}
+{"ts": "2026-12-05T19:13:42+07:00", "rt_bps": 2.094, "spread_bps": 1.727, "buy_bps": 0.959, "sell_bps": 1.134, "n_coins": 16}
+{"ts": "2026-12-05T19:13:57+07:00", "rt_bps": 2.667, "spread_bps": 2.332, "buy_bps": 1.166, "sell_bps": 1.501, "n_coins": 16}
+{"ts": "2026-12-05T19:14:12+07:00", "rt_bps": 3.529, "spread_bps": 2.756, "buy_bps": 1.611, "sell_bps": 1.918, "n_coins": 16}

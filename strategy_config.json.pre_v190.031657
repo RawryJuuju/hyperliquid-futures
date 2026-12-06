@@ -1,0 +1,527 @@
+{
+  "_note": "v4 FINAL — dual strategy per coin. Each coin can run two strategies simultaneously (parallel, not overlapping).",
+  "_validated": "2026-10-20",
+  "_method": "walk-forward 120d (IS 60d / OOS 60d), 6 strategy families x 10 coins, 238 survivors",
+  "_combined_test": "OOS 60d: single +173.6R vs combined +242.0R (+39% better). 6/9 coins improved.",
+  "_start_equity": 1000.0,
+  "_risk_model": {
+    "mode": "fixed_fractional",
+    "base_risk_pct": 0.75,
+    "_rationale": "Calibrated 2026-11-16: base 0.75% -> 8 positions = 6% risk (6% cap). Uniform 10x leverage: margin ~40% of equity, liquidation buffer ~3.5x SL. Monte Carlo 500x: drawdown controlled.",
+    "_leverage_note": "Leverage does NOT affect fee drag (fee/risk = 0.08%/SL%). Leverage only changes locked margin and liquidation distance.",
+    "max_total_open_risk_pct": 6.0,
+    "daily_loss_cap_pct": 99.0,
+    "weekly_loss_cap_pct": 99.0,
+    "reduce_after_dd_pct": 10.0,
+    "reduce_factor": 0.5,
+    "coin_cooldown_min": 45,
+    "consec_loss_trigger": 999,
+    "max_concurrent": 8
+  },
+  "_correlation_clusters": {
+    "A": [
+      "ENA"
+    ],
+    "B": [
+      "WLD",
+      "NEAR"
+    ],
+    "C": [
+      "ZEC",
+      "INJ",
+      "ARB"
+    ],
+    "D": [
+      "AVAX",
+      "SUI",
+      "TAO"
+    ],
+    "E": [
+      "PAXG"
+    ],
+    "F": [
+      "BTC",
+      "ETH",
+      "SOL"
+    ],
+    "_max_per_cluster": 3,
+    "_note": "A: corr 0.89-0.95 (very high). B: 0.76-0.88. C: ZEC negative -0.73 to -0.82 (diversifier). D: SOL neutral. E: PAXG gold. F: majors - funding arb only, delta-neutral exposure."
+  },
+  "_exit_management": {
+    "_status": "OPTIONAL — HYBRID SCALP->SWING (v1.8.2+). Partial 50% @ 1.5R (NO BE). Runner 50% -> structure TP + trail 1.5x ATR after 2.5R.",
+    "_backtest": {
+      "baseline_no_be_no_partial": {
+        "totR": 162.9,
+        "n": 1903,
+        "wr": 40.7,
+        "pf": 1.13
+      },
+      "BE_at_0.6R": {
+        "totR": -475.5,
+        "n": 2434,
+        "wr": 12.9,
+        "pf": 0.55
+      },
+      "BE_at_1.0R": {
+        "totR": -122.8,
+        "n": 2104,
+        "wr": 25.3,
+        "pf": 0.89
+      },
+      "partial_1R_50pct_plus_BE": {
+        "totR": -364.3,
+        "n": 2434,
+        "wr": 33.9,
+        "pf": 0.63
+      },
+      "partial_1R_50pct_BE_at_1R": {
+        "totR": -46.4,
+        "n": 2104,
+        "wr": 55.6,
+        "pf": 0.95
+      }
+    },
+    "_why": "BE kills winners that retrace before TP. Win rate rises (40->55%) but R is destroyed. Hybrid: lock 1.5R on 50%, let the remaining 50% run to structure (>=2.5R) with a 1.5x ATR trail after 2.5R. No BE lock.",
+    "enabled": true,
+    "be_at_R": null,
+    "partial_at_R": 1.5,
+    "partial_frac": 0.5,
+    "_presets": {
+      "safe_visual_only": {
+        "be_at_R": null,
+        "partial_at_R": null,
+        "_note": "Leave the full TP in place. Dashboard still shows locked profit as virtual."
+      },
+      "aggressive_BE": {
+        "be_at_R": 1.0,
+        "partial_at_R": null
+      },
+      "scale_out": {
+        "be_at_R": 1.0,
+        "partial_at_R": 1.5,
+        "partial_frac": 0.5
+      }
+    }
+  },
+  "coins": {
+    "WLD": {
+      "cluster": "B",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "INJ": {
+      "cluster": "C",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "ZEC": {
+      "cluster": "C",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "NEAR": {
+      "cluster": "B",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "ENA": {
+      "cluster": "A",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "ARB": {
+      "cluster": "C",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "AVAX": {
+      "cluster": "D",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "TAO": {
+      "cluster": "D",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "SUI": {
+      "cluster": "D",
+      "strategies": [
+        {
+          "name": "smc_silver_bullet",
+          "timeframe": "5m",
+          "params": {
+            "aggressive": true,
+            "rr": 2.0,
+            "hold": 48
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "15m",
+          "params": {
+            "look": 10,
+            "atr_mult": 1.5,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        },
+        {
+          "name": "breakout",
+          "timeframe": "1h",
+          "params": {
+            "look": 12,
+            "atr_mult": 2.0,
+            "rr": 2.5,
+            "min_body": 0.5,
+            "htf_ema": 20,
+            "hold": 48,
+            "slope_min": 2.5
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "BTC": {
+      "cluster": "F",
+      "strategies": [
+        {
+          "name": "funding_arb",
+          "timeframe": "1h",
+          "params": {
+            "min_funding_8h_pct": 0.01,
+            "max_hold_hours": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "ETH": {
+      "cluster": "F",
+      "strategies": [
+        {
+          "name": "funding_arb",
+          "timeframe": "1h",
+          "params": {
+            "min_funding_8h_pct": 0.01,
+            "max_hold_hours": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    },
+    "SOL": {
+      "cluster": "F",
+      "strategies": [
+        {
+          "name": "funding_arb",
+          "timeframe": "1h",
+          "params": {
+            "min_funding_8h_pct": 0.01,
+            "max_hold_hours": 48
+          },
+          "risk_weight": 1.0
+        }
+      ],
+      "weight": 0.1
+    }
+  },
+  "_total_combined_R": 242.0,
+  "_excluded": {
+    "BTC": "PF 0.45-0.60 across all 6 families — no edge",
+    "ema_pullback": "0 survivors from walk-forward",
+    "rsi_rev": "0 survivors from walk-forward",
+    "ZEC_bollinger_note": "PF 1.06 marginal but adds +3.3R and lowers portfolio correlation"
+  },
+  "_expansion_log": {
+    "date": "2026-10-20",
+    "added": [
+      "ARB",
+      "INJ"
+    ],
+    "rejected": {
+      "ZRO": "corr 0.87 vs PUMP — duplikasi",
+      "STRK": "corr 0.88 vs SOL — duplikasi",
+      "CRV": "corr 0.92 vs SOL — duplikasi",
+      "UNI": "corr 0.85 vs SOL — duplikasi",
+      "LINK": "corr 0.80 vs SOL — duplikasi",
+      "AAVE": "corr 0.83 vs WLD — duplikasi",
+      "kPEPE": "PF 1.50 but $9.5M volume and 20% fee/risk — deferred"
+    },
+    "total_coins": 11
+  },
+  "_revision": {
+    "date": "2026-10-21",
+    "version": "v6-mtf",
+    "reason": "Multi-timeframe research: 15m PF 1.34 R/day 1.92 (core), 5m PF 1.07 R/day 0.64 (satellite), 1h PF 1.51 R/day 0.39 (conviction), 4h dropped R/day 0.02",
+    "tf_risk_weights": {
+      "5m": 0.2,
+      "15m": 0.55,
+      "1h": 0.25
+    },
+    "tf_metrics": {
+      "5m": {
+        "pf": 1.07,
+        "avgR": 0.063,
+        "n": 604,
+        "rday": 0.64,
+        "mdd": -25.2
+      },
+      "15m": {
+        "pf": 1.34,
+        "avgR": 0.249,
+        "n": 695,
+        "rday": 1.92,
+        "mdd": -21.5
+      },
+      "1h": {
+        "pf": 1.51,
+        "avgR": 0.336,
+        "n": 208,
+        "rday": 0.39,
+        "mdd": -12.2
+      }
+    },
+    "changes": {
+      "from": "single TF 5m, 7 coins, 7 slots",
+      "to": "3 TF per coin (5m+15m+1h), 7 coins, 21 strategy slots"
+    },
+    "slope_filter": "slope_min 1.5 ATR — backtest +17.4R, PF 1.34->1.43"
+  }
+}

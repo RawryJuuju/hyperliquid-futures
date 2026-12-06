@@ -1,15 +1,46 @@
 {
   "versions": [
     {
+      "id": "v1.9.0",
+      "name": "SMC Silver Bullet — Single-Strategy Consolidation",
+      "status": "active",
+      "start": "2026-12-07T03:17:48+07:00",
+      "end": null,
+      "initial_equity": 1721.91,
+      "final_equity": 1721.91,
+      "released": "2026-12-07T03:17:48+07:00",
+      "closed": null,
+      "summary": "Breakout and funding_arb retired after both ran negative expectancy across every measured window. Breakout closed -4.94 net on 204 trades with 0% win rate in three of four sessions. funding_arb closed -18.36 on 183 trades and was never delta-neutral: with no spot leg it was a directional bet on funding skew, and funding income was never credited to PnL, so 92% of exits were time-based at roughly -0.02R average. The book is now smc_silver_bullet only, on nine instruments, 5m timeframe.",
+      "verdict": "Consolidated. One strategy, nine slots, cleaner attribution. NIGHT window remains disabled.",
+      "changes": [
+        "Breakout retired: 12 slots removed across the universe. 204 historical trades, 0% win rate in ASIA, EU and NIGHT sessions.",
+        "funding_arb retired: 3 slots removed on BTC/ETH/SOL. 183 historical trades, -18.36 net, 92% time exits. Position was directional, not delta-neutral, and funding income was never recorded in PnL.",
+        "Universe trimmed: BTC, ETH and SOL dropped because they only carried breakout and funding_arb slots. Nine instruments remain, all SMC.",
+        "Session multipliers collapsed to a single smc key. NIGHT (22-04 WIB) still disabled, ASIA 0.5x, EU 0.3x, US 0.7x.",
+        "Engine registry reduced to one entry. Retired strategies stay in the source for reference but are no longer reachable from config.",
+        "Total live slots: 9, down from 24."
+      ],
+      "config_snapshot": {
+        "coins": "ARB, AVAX, ENA, INJ, NEAR, SUI, TAO, WLD, ZEC",
+        "timeframes": "5m (Scalp)",
+        "strategies": "smc_silver_bullet (5m)",
+        "base_risk_pct": 0.75,
+        "max_open_risk_pct": 6.0,
+        "leverage": "10",
+        "total_slots": 9,
+        "sl_model": "ATR-based, structure trailing after 2.5R"
+      }
+    },
+    {
       "id": "v1.8.2",
       "name": "Session Recalibration + Hybrid Price-Action Exits",
-      "status": "active",
+      "status": "superseded",
       "start": "2026-11-18T09:10:00.000000+07:00",
-      "end": null,
+      "end": "2026-12-07T03:17:48+07:00",
       "initial_equity": 1063.39,
-      "final_equity": 1302.23,
+      "final_equity": 1721.91,
       "released": "2026-11-18T09:10:00.000000+07:00",
-      "closed": null,
+      "closed": "2026-12-07T03:17:48+07:00",
       "summary": "Critical session multiplier recalibration based on v1.8 live data (74 trades). EU session (08-14 WIB) identified as toxic: 7.1% WR, -$38.13, -1.418 avg R. ASIA session (04-08 WIB) identified as golden: 85.7% WR, +$8.60, +0.607 avg R. Updated multipliers: ASIA SMC/Breakout 1.0x (was 0.5/1.0), EU SMC 0.3x/Breakout 0.0x (was 1.0/1.0). Hybrid TP/SL: Structure-based targets (next 15m/1h swing ≥2.5R) + ATR trailing (1×ATR_15m after +1.5R). Exit management (BE + partial) DISABLED per backtest evidence (baseline +162.9R vs current -364.3R).",
       "verdict": "Deployed to production. EU session risk reduced 90%, ASIA doubled. SMC exits now structure-aware with trailing. No breakout in EU.",
       "changes": [

@@ -116,34 +116,6 @@
             "hold": 48
           },
           "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
         }
       ],
       "weight": 0.1
@@ -158,34 +130,6 @@
             "aggressive": true,
             "rr": 2.0,
             "hold": 48
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
           },
           "risk_weight": 1.0
         }
@@ -204,34 +148,6 @@
             "hold": 48
           },
           "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
         }
       ],
       "weight": 0.1
@@ -246,34 +162,6 @@
             "aggressive": true,
             "rr": 2.0,
             "hold": 48
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
           },
           "risk_weight": 1.0
         }
@@ -340,34 +228,6 @@
             "hold": 48
           },
           "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
         }
       ],
       "weight": 0.1
@@ -382,79 +242,6 @@
             "aggressive": true,
             "rr": 2.0,
             "hold": 48
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "15m",
-          "params": {
-            "look": 10,
-            "atr_mult": 1.5,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        },
-        {
-          "name": "breakout",
-          "timeframe": "1h",
-          "params": {
-            "look": 12,
-            "atr_mult": 2.0,
-            "rr": 2.5,
-            "min_body": 0.5,
-            "htf_ema": 20,
-            "hold": 48,
-            "slope_min": 2.5
-          },
-          "risk_weight": 1.0
-        }
-      ],
-      "weight": 0.1
-    },
-    "BTC": {
-      "cluster": "F",
-      "strategies": [
-        {
-          "name": "funding_arb",
-          "timeframe": "1h",
-          "params": {
-            "min_funding_8h_pct": 0.01,
-            "max_hold_hours": 48
-          },
-          "risk_weight": 1.0
-        }
-      ],
-      "weight": 0.1
-    },
-    "ETH": {
-      "cluster": "F",
-      "strategies": [
-        {
-          "name": "funding_arb",
-          "timeframe": "1h",
-          "params": {
-            "min_funding_8h_pct": 0.01,
-            "max_hold_hours": 48
-          },
-          "risk_weight": 1.0
-        }
-      ],
-      "weight": 0.1
-    },
-    "SOL": {
-      "cluster": "F",
-      "strategies": [
-        {
-          "name": "funding_arb",
-          "timeframe": "1h",
-          "params": {
-            "min_funding_8h_pct": 0.01,
-            "max_hold_hours": 48
           },
           "risk_weight": 1.0
         }

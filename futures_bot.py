@@ -82,34 +82,36 @@ MAX_TOTAL_MARGIN_PCT = 0.75     # total margin across all positions capped at 75
 # WIB hour -> risk multiplier per strategy family
 # 0.0 = disabled, 0.5 = half size, 1.0 = full, 1.2 = boosted
 SESSION_MULTIPLIERS = {
-    # NIGHT (22-04 WIB): Kill all directional, only funding arb
-    22: {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    23: {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    0:  {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    1:  {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    2:  {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    3:  {"smc": 0.0, "breakout": 0.0, "funding": 1.0},
-    # ASIA OPEN (04-08 WIB): SMC reduced (data shows 45% WR), Breakout DISABLED (0% WR)
-    4:  {"smc": 0.5, "breakout": 0.0, "funding": 1.0},
-    5:  {"smc": 0.5, "breakout": 0.0, "funding": 1.0},
-    6:  {"smc": 0.5, "breakout": 0.0, "funding": 1.0},
-    7:  {"smc": 0.5, "breakout": 0.0, "funding": 1.0},
-    # EU OVERLAP (08-14 WIB): TOXIC - SMC reduced, Breakout DISABLED
-    8:  {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    9:  {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    10: {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    11: {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    12: {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    13: {"smc": 0.3, "breakout": 0.0, "funding": 1.0},
-    # US OVERLAP (14-22 WIB): SMC 0.7, Breakout DISABLED (0% WR in every session)
-    14: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    15: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    16: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    17: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    18: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    19: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    20: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
-    21: {"smc": 0.7, "breakout": 0.0, "funding": 1.0},
+    # SMC SILVER BULLET ONLY (v1.9.0). Breakout and funding_arb were retired, so
+    # only the smc key is meaningful. NIGHT stays off: 22-04 WIB was the worst
+    # window across every strategy family.
+    22: {"smc": 0.0},
+    23: {"smc": 0.0},
+    0:  {"smc": 0.0},
+    1:  {"smc": 0.0},
+    2:  {"smc": 0.0},
+    3:  {"smc": 0.0},
+    # ASIA OPEN (04-08 WIB)
+    4:  {"smc": 0.5},
+    5:  {"smc": 0.5},
+    6:  {"smc": 0.5},
+    7:  {"smc": 0.5},
+    # EU OVERLAP (08-13 WIB): lowest-conviction window
+    8:  {"smc": 0.3},
+    9:  {"smc": 0.3},
+    10: {"smc": 0.3},
+    11: {"smc": 0.3},
+    12: {"smc": 0.3},
+    13: {"smc": 0.3},
+    # US OVERLAP (14-21 WIB): strongest follow-through
+    14: {"smc": 0.7},
+    15: {"smc": 0.7},
+    16: {"smc": 0.7},
+    17: {"smc": 0.7},
+    18: {"smc": 0.7},
+    19: {"smc": 0.7},
+    20: {"smc": 0.7},
+    21: {"smc": 0.7},
 }
 
 _CACHE = {}
@@ -563,11 +565,10 @@ def sig_funding_arb(coin, P):
 
 
 ENGINES = {
-    "breakout": sig_breakout,
-    "sweep_fade": sig_sweep,
-    "bollinger": sig_bollinger,
+    # v1.9.0: smc_silver_bullet only. breakout, sweep_fade, bollinger and
+    # funding_arb are retired; their implementations stay below for reference
+    # but are no longer registered.
     "smc_silver_bullet": sig_smc,
-    "funding_arb": sig_funding_arb,
 }
 
 
@@ -793,18 +794,11 @@ def can_open(state, coin, cfg, new_risk_pct, sig_dir=None):
         if time.time() < state.get("cooldown_until", 0):
             return False, "global cooldown"
 
-    # SESSION-AWARE GATING (v1.7): Check session multiplier for this strategy
+    # SESSION-AWARE GATING (v1.9.0): smc_silver_bullet is the only live strategy
     hour = now_wib().hour
-    mult = SESSION_MULTIPLIERS.get(hour, {"smc": 1.0, "breakout": 1.0, "funding": 1.0})
-    strat_name = state.get("_pending_strategy", "")
-    # Determine strategy family from strategy name
-    if "funding" in strat_name.lower():
-        session_mult = mult.get("funding", 1.0)
-    elif "smc" in strat_name.lower():
-        session_mult = mult.get("smc", 1.0)
-    else:  # breakout, sweep_fade, bollinger
-        session_mult = mult.get("breakout", 1.0)
-    
+    mult = SESSION_MULTIPLIERS.get(hour, {"smc": 1.0})
+    session_mult = mult.get("smc", 1.0)
+
     if session_mult == 0.0:
         return False, f"session disabled (WIB {hour:02d}:00)"
 
@@ -817,16 +811,10 @@ def size_position(state, sig, risk_pct_equity):
     tf = sig.get("timeframe", "5m")
     lev = HORIZON_LEVERAGE.get(tf, {}).get(coin, LEVERAGE_MAP.get(coin, LEVERAGE))
     
-    # SESSION-AWARE (v1.7): Apply session multiplier to risk
+    # SESSION-AWARE (v1.9.0): single strategy family, single multiplier key
     hour = now_wib().hour
-    mult = SESSION_MULTIPLIERS.get(hour, {"smc": 1.0, "breakout": 1.0, "funding": 1.0})
-    strat_name = state.get("_pending_strategy", "")
-    if "funding" in strat_name.lower():
-        session_mult = mult.get("funding", 1.0)
-    elif "smc" in strat_name.lower():
-        session_mult = mult.get("smc", 1.0)
-    else:
-        session_mult = mult.get("breakout", 1.0)
+    mult = SESSION_MULTIPLIERS.get(hour, {"smc": 1.0})
+    session_mult = mult.get("smc", 1.0)
     
     # Apply session multiplier to base risk
     risk_pct_equity = risk_pct_equity * session_mult

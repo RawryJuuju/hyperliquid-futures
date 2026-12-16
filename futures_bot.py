@@ -878,7 +878,7 @@ def _live_realized(pos):
     fills = []
     for _ in range(4):
         try:
-            fills = _EX.info.user_fills_by_time(_EX.address, int(start * 1000)) or []
+            fills = _EX.info.user_fills_by_time(_EX.account_address, int(start * 1000)) or []
         except Exception:
             fills = []
         if any(f.get("coin") == coin and float(f.get("closedPnl", 0) or 0) != 0 for f in fills):
@@ -1136,7 +1136,7 @@ def main():
         import live_exec
         _EX = live_exec.LiveExec()
         eq0, wd0 = _EX.equity()
-        log(f"[LIVE] {_EX.network} | {_EX.address} | account ${eq0:.2f} | withdrawable ${wd0:.2f}")
+        log(f"[LIVE] {_EX.network} | {_EX.account_address} | signer {_EX.address} | account ${eq0:.2f} | withdrawable ${wd0:.2f}")
         ok, diffs = _EX.reconcile(state)
         for line in diffs:
             log(f"[LIVE] reconcile: {line}")

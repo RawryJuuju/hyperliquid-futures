@@ -215,9 +215,9 @@ class LiveExec:
                 if filled_sz <= 0:
                     self.cancel(coin, p["oid"])
                 else:
-                    return self._after_entry(coin, is_buy, filled_sz, avg_px, lev)
+                    return self._after_entry(coin, is_buy, filled_sz, avg_px, lev, mid=mid)
             elif p.get("ok") and p.get("filled_sz", 0) > 0:
-                return self._after_entry(coin, is_buy, p["filled_sz"], p["avg_px"], lev)
+                return self._after_entry(coin, is_buy, p["filled_sz"], p["avg_px"], lev, mid=mid)
 
         # ---- fallback market IOC ---------------------------------------
         try:
@@ -227,11 +227,24 @@ class LiveExec:
         p = self._parse(res)
         if not p.get("ok") or p.get("filled_sz", 0) <= 0:
             return {"ok": False, "error": p.get("error") or "entry not filled"}
-        return self._after_entry(coin, is_buy, p["filled_sz"], p["avg_px"], lev)
+        return self._after_entry(coin, is_buy, p["filled_sz"], p["avg_px"], lev, mid=mid)
 
-    def _after_entry(self, coin, is_buy, filled_sz, avg_px, lev):
-        return {"ok": True, "entry": float(avg_px or 0), "size": float(filled_sz),
-                "lev": lev, "sl_oid": None}
+    def _after_entry(self, coin, is_buy, filled_sz, avg_px, lev, mid=None):
+        px = float(avg_px or 0)
+        slip_bps = None
+        if mid and mid > 0 and px > 0:
+            slip_bps = round((px - mid) / mid * 1e4 * (1 if is_buy else -1), 2)
+        fee = self.fees_since(coin, time.time() - 30)
+        return {"ok": True, "entry": px, "size": float(filled_sz), "lev": lev,
+                "sl_oid": None, "mid": mid, "slip_bps": slip_bps, "fee_usd": fee}
+
+    def fees_since(self, coin, since_ts):
+        """Sum of fees paid on a coin since an epoch timestamp."""
+        try:
+            fills = self.info.user_fills_by_time(self.address, int(since_ts * 1000))
+        except Exception:
+            return 0.0
+        return sum(float(f.get("fee", 0) or 0) for f in fills or [] if f.get("coin") == coin)
 
     def _fills_for_oid(self, coin, oid):
         """Find a fill matching oid in the recent fill stream."""

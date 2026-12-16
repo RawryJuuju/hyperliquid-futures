@@ -885,14 +885,16 @@ def _live_realized(pos):
             break
         time.sleep(0.8)
     pnl = 0.0
+    fee = 0.0
     last_px = None
     for f in fills or []:
         if f.get("coin") != coin:
             continue
         pnl += float(f.get("closedPnl", 0) or 0)
+        fee += float(f.get("fee", 0) or 0)
         last_px = float(f.get("px", 0) or 0)
     base = float(pos.get("init_risk_usd") or pos.get("risk_usd") or 1e-9)
-    return pnl / base, pnl, last_px
+    return pnl / base, pnl, last_px, fee
 
 
 def record_close(state, pos, kind, px, R, usd, rm):
@@ -931,12 +933,23 @@ def record_close(state, pos, kind, px, R, usd, rm):
        f"• PnL: {usd:+.2f} USD\n"
        f"• Equity: *${state['equity']:.2f}* ({eq_pct:+.1f}%)")
 
+    fee_usd = pos.get("fee_total_usd")
+    if fee_usd is None:
+        # paper path: the engine charges FEE_ROUNDTRIP on the exit notional
+        fee_usd = pos.get("size", 0) * px * FEE_ROUNDTRIP
+    rec = {"t": now_wib().isoformat(), "coin": coin, "dir": pos["dir"],
+           "strategy": pos["strategy"], "kind": kind,
+           "entry": pos["entry"], "exit": px,
+           "R": round(R, 3), "usd": round(usd, 2),
+           "equity": round(state["equity"], 2),
+           "notional": round(pos.get("notional", 0) or 0, 2),
+           "risk_usd": round(pos.get("init_risk_usd") or pos.get("risk_usd") or 0, 2),
+           "fee": round(fee_usd, 4),
+           "slip_entry_bps": pos.get("entry_slip_bps"),
+           "slip_exit_bps": pos.get("exit_slip_bps"),
+           "mode": "live" if LIVE else "paper"}
     with open(TRADE_LOG, "a") as f:
-        f.write(json.dumps({"t": now_wib().isoformat(), "coin": coin, "dir": pos["dir"],
-                            "strategy": pos["strategy"], "kind": kind,
-                            "entry": pos["entry"], "exit": px,
-                            "R": round(R, 3), "usd": round(usd, 2),
-                            "equity": round(state["equity"], 2)}) + "\n")
+        f.write(json.dumps(rec) + "\n")
 
 
 def live_watch_closed(state, cfg):
@@ -952,8 +965,9 @@ def live_watch_closed(state, cfg):
         pos = state["open"][key]
         if pos["coin"] in live_pos:
             continue
-        R, usd, last_px = _live_realized(pos)
+        R, usd, last_px, fee_total = _live_realized(pos)
         px = last_px or pos["sl"]
+        pos["fee_total_usd"] = fee_total
         long = pos["dir"] == "LONG"
         if (px <= pos["sl"]) if long else (px >= pos["sl"]):
             kind = "SL"
@@ -1082,7 +1096,9 @@ def check_exits(state, cfg):
                 res = _EX.close_position(coin)
                 if res.get("ok"):
                     px = float(res.get("avg_px") or px)
-                R, usd, _ = _live_realized(pos)
+                    pos["exit_slip_bps"] = round((px - p) / p * 1e4 * (-1 if d == "LONG" else 1), 2)
+                R, usd, _, fee_total = _live_realized(pos)
+                pos["fee_total_usd"] = fee_total
             else:
                 R = ((px - entry) if d == "LONG" else (entry - px)) / risk
                 # Hyperliquid perps base tier: taker 0.045% per side = 0.090% round-trip.
@@ -1283,10 +1299,14 @@ def main():
                         sizing["risk_usd"] = round(fill_sz * sl_dist, 2)
                         sizing["leverage"] = int(fill.get("lev") or sizing["leverage"])
                         sig["init_risk_usd"] = sizing["risk_usd"]
+                        sig["entry_slip_bps"] = fill.get("slip_bps")
+                        sig["entry_fee_usd"] = fill.get("fee_usd")
+                        sig["mid_at_entry"] = fill.get("mid")
                         sig["live_sl_oid"] = _EX.place_trigger(coin, sig["dir"] == "LONG", fill_sz, sig["sl"], "sl")
                         sig["live_tp_oid"] = _EX.place_trigger(coin, sig["dir"] == "LONG", fill_sz, sig["tp"], "tp")
 
                     sig["timeframe"] = tf
+                    sig.setdefault("init_risk_usd", sizing["risk_usd"])
                     state["open"][slot] = {**sig, **sizing, "opened_ts": time.time(), "mode": MODE}
                     save_state(state)
                     log_equity(state)

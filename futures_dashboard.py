@@ -217,6 +217,11 @@ def api_state():
             "unreal_R": round(R, 4), "unreal_usd": round(usd, 2),
             "unreal_pct": round((usd / p.get("margin", 1)) * 100, 2) if p.get("margin") else 0,
             "risk_pct": p.get("risk_pct_equity", 0),
+            "risk_usd": p.get("risk_usd", 0),
+            "fee_usd": p.get("entry_fee_usd") if p.get("entry_fee_usd") is not None
+                       else round((p.get("notional", 0) or 0) * 0.0009, 4),
+            "slip_bps": p.get("entry_slip_bps"),
+            "live": bool(p.get("live_sl_oid")),
             "opened": datetime.fromtimestamp(p["opened_ts"], tz=WIB).strftime("%H:%M:%S"),
             "hold_bars": round((time.time() - p["opened_ts"]) / 300, 1),
             "be_done": bool(p.get("be_done")),
@@ -1047,6 +1052,7 @@ function renderTab(){
     if(!d.positions.length){ b.innerHTML=emptyBox('No open positions'); return; }
     b.innerHTML=`<table class="tbl"><thead><tr>
       <th>Symbol</th><th>Side</th><th>Strategy</th><th>Size</th><th>Entry</th><th>Mark</th>
+      <th>Fee</th><th>Slip</th>
       <th>Unrealized</th><th>Realized</th><th>Total</th><th>R</th><th>ROI%</th><th>Risk%</th><th>Margin</th><th>Lev</th><th>Age</th>
     </tr></thead><tbody>${d.positions.map(p=>`
       <tr class="clickrow" onclick="focusCoin('${p.coin}')" title="Click to view ${p.coin} chart">
@@ -1056,6 +1062,8 @@ function renderTab(){
         <td>${p.size.toFixed(4)}</td>
         <td>${fmt(p.entry)}</td>
         <td>${fmt(p.mark)}</td>
+        <td style="color:var(--txt2)">${money(p.fee_usd)}</td>
+        <td style="color:${p.slip_bps==null?'var(--txt3)':(p.slip_bps>0?'var(--red)':'var(--green)')}">${p.slip_bps==null?'—':((p.slip_bps>0?'+':'')+p.slip_bps.toFixed(2)+' bps')}</td>
         <td style="color:${p.unreal_usd>=0?'var(--green)':'var(--red)'}">${money(p.unreal_usd)}</td>
         <td style="color:var(--cyan)">${p.realized_usd>0?'+':''}${money(p.realized_usd)}</td>
         <td style="color:${(p.unreal_usd + p.realized_usd)>=0?'var(--green)':'var(--red)'}">${money(p.unreal_usd + p.realized_usd)}</td>
@@ -1110,9 +1118,17 @@ function renderTab(){
   else if(tab==='history'){
     if(!d.history.length){ b.innerHTML=emptyBox('No closed trades yet'); return; }
     const rev=[...d.history].reverse();
-    b.innerHTML=`<table class="tbl"><thead><tr>
+    const feesAll=d.history.reduce((a,x)=>a+(x.fee||0),0);
+    const slipEx=d.history.map(x=>x.slip_exit_bps).filter(x=>x!=null);
+    const avgSlip=slipEx.length?slipEx.reduce((a,b)=>a+b,0)/slipEx.length:null;
+    const feeSummary=`<div style="display:flex;gap:18px;flex-wrap:wrap;padding:10px 14px;font-size:11px;color:var(--txt2)">
+      <span>Fees paid <b style="color:var(--txt)">${money(feesAll)}</b> across ${d.history.length} trades</span>
+      <span>Avg exit slip <b style="color:var(--txt)">${avgSlip==null?'—':avgSlip.toFixed(2)+' bps'}</b></span>
+      <span>Modeled where no live fill field exists</span>
+    </div>`;
+    b.innerHTML=feeSummary+`<table class="tbl"><thead><tr>
       <th>Time</th><th>Symbol</th><th>Side</th><th>Strategy</th><th>Entry</th><th>Exit</th>
-      <th>R</th><th>PnL</th><th>Equity</th><th>Result</th>
+      <th>Fee</th><th>Slip</th><th>R</th><th>PnL</th><th>Equity</th><th>Result</th>
     </tr></thead><tbody>${rev.map(h=>`
       <tr class="clickrow" onclick="focusCoin('${h.coin}')" title="Click to view ${h.coin} chart">
         <td style="color:var(--txt2)">${(h.t||'').slice(11,19)}</td>
@@ -1121,6 +1137,8 @@ function renderTab(){
         <td class="strat">${h.strategy||''}</td>
         <td>${fmt(h.entry)}</td>
         <td>${fmt(h.exit)}</td>
+        <td style="color:var(--txt2)">${h.fee==null?'—':money(h.fee)}</td>
+        <td style="color:var(--txt3)">${(h.slip_entry_bps==null&&h.slip_exit_bps==null)?'—':((h.slip_entry_bps!=null?h.slip_entry_bps.toFixed(1):'—')+' / '+(h.slip_exit_bps!=null?h.slip_exit_bps.toFixed(1):'—')+' bps')}</td>
         <td style="color:${h.R>=0?'var(--green)':'var(--red)'}">${h.R>=0?'+':''}${h.R.toFixed(2)}</td>
         <td style="color:${h.usd>=0?'var(--green)':'var(--red)'}">${money(h.usd)}</td>
         <td>$${(h.equity||0).toFixed(2)}</td>

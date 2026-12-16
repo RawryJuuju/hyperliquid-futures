@@ -38,6 +38,13 @@ HL = "https://api.hyperliquid.xyz"
 
 MODE = os.environ.get("FUT_MODE", "active").lower()
 
+# v1.9.1 live execution switch. FUT_EXEC=live routes every order through
+# live_exec.LiveExec; the default stays paper so behaviour is unchanged until
+# the operator flips it and funds the wallet.
+EXEC_MODE = os.environ.get("FUT_EXEC", "paper").lower()
+LIVE = EXEC_MODE == "live"
+_EX = None
+
 # Hyperliquid perps base-tier fee: 0.045% taker per side -> 0.090% round-trip.
 # Set FEE_ROUNDTRIP = 0.0006 for maker entry (post-only) + taker exit,
 # or 0.0003 for full maker. Taker round-trip is the conservative default.
@@ -810,6 +817,9 @@ def size_position(state, sig, risk_pct_equity):
     coin = sig["coin"]
     tf = sig.get("timeframe", "5m")
     lev = HORIZON_LEVERAGE.get(tf, {}).get(coin, LEVERAGE_MAP.get(coin, LEVERAGE))
+    if LIVE and _EX is not None:
+        # never ask for more leverage than the exchange will grant
+        lev = min(int(lev), int(_EX.max_lev.get(coin, lev)))
     
     # SESSION-AWARE (v1.9.0): single strategy family, single multiplier key
     hour = now_wib().hour
@@ -860,13 +870,113 @@ def size_position(state, sig, risk_pct_equity):
 # ============================================================
 #  EXITS
 # ============================================================
+def _live_realized(pos):
+    """Realised PnL for a live position, taken from the exchange fill stream."""
+    assert _EX is not None
+    coin = pos["coin"]
+    start = int(pos.get("opened_ts", 0)) - 2
+    fills = []
+    for _ in range(4):
+        try:
+            fills = _EX.info.user_fills_by_time(_EX.address, int(start * 1000)) or []
+        except Exception:
+            fills = []
+        if any(f.get("coin") == coin and float(f.get("closedPnl", 0) or 0) != 0 for f in fills):
+            break
+        time.sleep(0.8)
+    pnl = 0.0
+    last_px = None
+    for f in fills or []:
+        if f.get("coin") != coin:
+            continue
+        pnl += float(f.get("closedPnl", 0) or 0)
+        last_px = float(f.get("px", 0) or 0)
+    base = float(pos.get("init_risk_usd") or pos.get("risk_usd") or 1e-9)
+    return pnl / base, pnl, last_px
+
+
+def record_close(state, pos, kind, px, R, usd, rm):
+    """Persist one closed trade: state, stats, log, Telegram and ledger."""
+    coin = pos["coin"]
+    state["equity"] += usd
+    state["peak_equity"] = max(state["peak_equity"], state["equity"])
+    state["day_pnl"] += usd
+
+    skey = f"{coin}:{pos['strategy']}"
+    st = state["stats"].setdefault(skey, {"n": 0, "w": 0, "l": 0, "R": 0.0, "usd": 0.0})
+    st["n"] += 1
+    st["R"] += R
+    st["usd"] += usd
+    if R > 0:
+        st["w"] += 1
+        state["consec_loss"] = 0
+    else:
+        st["l"] += 1
+        state["consec_loss"] = state.get("consec_loss", 0) + 1
+        cd_min = rm.get("coin_cooldown_min", 0)
+        if cd_min > 0:
+            state.setdefault("coin_cooldown", {})[coin] = time.time() + cd_min * 60
+        trigger = rm.get("consec_loss_trigger", 999)
+        if trigger < 900 and state["consec_loss"] >= trigger:
+            state["cooldown_until"] = time.time() + 45 * 60
+            tg(f"⏸️ *GLOBAL COOLDOWN 45m* — {state['consec_loss']} consecutive losses\n"
+               f"Equity: ${state['equity']:.2f}")
+
+    eq_pct = (state["equity"] / state["initial_equity"] - 1) * 100
+    emoji = "🎯" if kind == "TP" else ("🛑" if kind == "SL" else "⏱️")
+    log(f"{emoji} {coin} {pos['dir']} [{pos['strategy']}] {kind} {R:+.2f}R (${usd:+.2f}) "
+        f"| eq ${state['equity']:.2f} ({eq_pct:+.1f}%)")
+    tg(f"{emoji} *{coin} {pos['dir']}* {kind}\n"
+       f"• {pos['strategy']} | {R:+.2f}R\n"
+       f"• PnL: {usd:+.2f} USD\n"
+       f"• Equity: *${state['equity']:.2f}* ({eq_pct:+.1f}%)")
+
+    with open(TRADE_LOG, "a") as f:
+        f.write(json.dumps({"t": now_wib().isoformat(), "coin": coin, "dir": pos["dir"],
+                            "strategy": pos["strategy"], "kind": kind,
+                            "entry": pos["entry"], "exit": px,
+                            "R": round(R, 3), "usd": round(usd, 2),
+                            "equity": round(state["equity"], 2)}) + "\n")
+
+
+def live_watch_closed(state, cfg):
+    """Record positions closed by an exchange trigger since the last tick."""
+    if not (LIVE and _EX is not None):
+        return 0
+    try:
+        live_pos = _EX.positions()
+    except Exception:
+        return 0
+    n = 0
+    for key in list(state["open"].keys()):
+        pos = state["open"][key]
+        if pos["coin"] in live_pos:
+            continue
+        R, usd, last_px = _live_realized(pos)
+        px = last_px or pos["sl"]
+        long = pos["dir"] == "LONG"
+        if (px <= pos["sl"]) if long else (px >= pos["sl"]):
+            kind = "SL"
+        elif (px >= pos["tp"]) if long else (px <= pos["tp"]):
+            kind = "TP"
+        else:
+            kind = "TIME"
+        del state["open"][key]
+        record_close(state, pos, kind, px, R, usd, cfg["_risk_model"])
+        n += 1
+    if n:
+        log_equity(state)
+        save_state(state)
+    return n
+
+
 def check_exits(state, cfg):
     closed = []
     em = cfg.get("_exit_management", {})
     em_on = bool(em.get("enabled"))
-    be_at = em.get("be_at_R")
     part_at = em.get("partial_at_R")
     part_frac = em.get("partial_frac", 0.5)
+    live = LIVE and _EX is not None
 
     for key in list(state["open"].keys()):
         pos = state["open"][key]
@@ -884,10 +994,28 @@ def check_exits(state, cfg):
         # ---- exit management: HYBRID SCALP->SWING (v1.8.2+) ----
         # Partial TP 50% @ 1.5R (NO BE LOCK)
         # Runner 50% -> Structure TP (>=2.5R) + Trail 1.5xATR after 2.5R
-        if em_on:
-            # Partial TP (no BE after)
-            if part_at and not pos.get("partial_done") and r_now >= part_at:
-                frac = part_frac  # 0.5
+        if em_on and part_at and not pos.get("partial_done") and r_now >= part_at:
+            frac = part_frac
+            if live:
+                res = _EX.partial_close(coin, frac)
+                if not res.get("ok"):
+                    log(f"  live partial {coin} failed: {res.get('error')}")
+                else:
+                    pxp = float(res.get("avg_px") or p)
+                    part_sz = pos["size"] * frac
+                    gross = (pxp - entry) * part_sz if d == "LONG" else (entry - pxp) * part_sz
+                    gain = gross - pxp * part_sz * 0.00045
+                    pos["partial_done"] = True
+                    pos["realized_usd"] = pos.get("realized_usd", 0) + gain
+                    pos["risk_usd"] = pos["risk_usd"] * (1 - frac)
+                    pos["size"] = pos["size"] * (1 - frac)
+                    _EX.cancel_all(coin)
+                    pos["live_sl_oid"] = _EX.place_trigger(coin, d == "LONG", pos["size"], pos["sl"], "sl")
+                    pos["live_tp_oid"] = _EX.place_trigger(coin, d == "LONG", pos["size"], pos["tp"], "tp")
+                    save_state(state)
+                    log(f"💰 PARTIAL {coin} {frac*100:.0f}% @ {r_now:.2f}R live (+${gain:.2f})")
+                    tg(f"💰 *PARTIAL TP* {coin} {d}\n• Closed {frac*100:.0f}% at +{part_at}R\n• Locked: +${gain:.2f}")
+            else:
                 gain = frac * part_at * pos["risk_usd"]
                 # NOTE: the gain is NOT added to equity here.
                 # It is banked in realized_usd and only hits equity when the position closes
@@ -904,9 +1032,6 @@ def check_exits(state, cfg):
                    f"• Locked: +${gain:.2f}\n"
                    f"• Runner 50% -> Structure TP + Trail")
 
-            # BE lock DISABLED (be_at_R is null)
-            # elif be_at and not pos.get("be_done") and r_now >= be_at:
-            #     pass
         hit = None
         # --- trailing logic (price-action based) ---
         trail_mult = pos.get("trail_atr_mult")
@@ -916,88 +1041,63 @@ def check_exits(state, cfg):
             atr_15 = atr(c15, 14) if len(c15) >= 15 else None
             if atr_15 and atr_15 > 0:
                 trail_dist = atr_15 * trail_mult
+                moved = False
                 if d == "LONG":
                     new_sl = p - trail_dist
                     if new_sl > pos["sl"]:
                         pos["sl"] = round(new_sl, 8)
                         pos["trail_active"] = True
+                        moved = True
                 else:
                     new_sl = p + trail_dist
                     if new_sl < pos["sl"]:
                         pos["sl"] = round(new_sl, 8)
                         pos["trail_active"] = True
+                        moved = True
+                if moved and live:
+                    _EX.cancel_all(coin)
+                    pos["live_sl_oid"] = _EX.place_trigger(coin, d == "LONG", pos["size"], pos["sl"], "sl")
+                    pos["live_tp_oid"] = _EX.place_trigger(coin, d == "LONG", pos["size"], pos["tp"], "tp")
 
-        if d == "LONG":
-            if p <= pos["sl"]:
-                hit = ("SL", pos["sl"])
-            elif p >= pos["tp"]:
-                hit = ("TP", pos["tp"])
-        else:
-            if p >= pos["sl"]:
-                hit = ("SL", pos["sl"])
-            elif p <= pos["tp"]:
-                hit = ("TP", pos["tp"])
+        if not live:
+            if d == "LONG":
+                if p <= pos["sl"]:
+                    hit = ("SL", pos["sl"])
+                elif p >= pos["tp"]:
+                    hit = ("TP", pos["tp"])
+            else:
+                if p >= pos["sl"]:
+                    hit = ("SL", pos["sl"])
+                elif p <= pos["tp"]:
+                    hit = ("TP", pos["tp"])
+
         bars = (time.time() - pos["opened_ts"]) / 300
         if not hit and bars > pos["hold"]:
             hit = ("TIME", p)
 
         if hit:
             kind, px = hit
-            R = ((px - entry) if d == "LONG" else (entry - px)) / risk
-            # Hyperliquid perps base tier: taker 0.045% per side = 0.090% round-trip.
-            # Charged once against the exit notional.
-            fee = px * FEE_ROUNDTRIP / risk
-            R -= fee
-            usd = R * pos["risk_usd"]
-            if pos.get("realized_usd"):
-                usd += pos["realized_usd"]
+            if live:
+                _EX.cancel_all(coin)
+                res = _EX.close_position(coin)
+                if res.get("ok"):
+                    px = float(res.get("avg_px") or px)
+                R, usd, _ = _live_realized(pos)
+            else:
+                R = ((px - entry) if d == "LONG" else (entry - px)) / risk
+                # Hyperliquid perps base tier: taker 0.045% per side = 0.090% round-trip.
+                # Charged once against the exit notional.
+                fee = px * FEE_ROUNDTRIP / risk
+                R -= fee
+                usd = R * pos["risk_usd"]
+                if pos.get("realized_usd"):
+                    usd += pos["realized_usd"]
             closed.append((key, pos, kind, px, R, usd))
             del state["open"][key]
 
     rm = cfg["_risk_model"]
     for key, pos, kind, px, R, usd in closed:
-        coin = pos["coin"]
-        state["equity"] += usd
-        state["peak_equity"] = max(state["peak_equity"], state["equity"])
-        state["day_pnl"] += usd
-
-        skey = f"{coin}:{pos['strategy']}"
-        st = state["stats"].setdefault(skey, {"n": 0, "w": 0, "l": 0, "R": 0.0, "usd": 0.0})
-        st["n"] += 1
-        st["R"] += R
-        st["usd"] += usd
-        if R > 0:
-            st["w"] += 1
-            state["consec_loss"] = 0
-        else:
-            st["l"] += 1
-            state["consec_loss"] = state.get("consec_loss", 0) + 1
-            # per-coin cooldown — only when enabled
-            cd_min = rm.get("coin_cooldown_min", 0)
-            if cd_min > 0:
-                state.setdefault("coin_cooldown", {})[coin] = time.time() + cd_min * 60
-            # global cooldown — only when enabled
-            trigger = rm.get("consec_loss_trigger", 999)
-            if trigger < 900 and state["consec_loss"] >= trigger:
-                state["cooldown_until"] = time.time() + 45 * 60
-                tg(f"⏸️ *GLOBAL COOLDOWN 45m* — {state['consec_loss']} consecutive losses\n"
-                   f"Equity: ${state['equity']:.2f}")
-
-        eq_pct = (state["equity"] / state["initial_equity"] - 1) * 100
-        emoji = "🎯" if kind == "TP" else ("🛑" if kind == "SL" else "⏱️")
-        log(f"{emoji} {coin} {pos['dir']} [{pos['strategy']}] {kind} {R:+.2f}R (${usd:+.2f}) "
-            f"| eq ${state['equity']:.2f} ({eq_pct:+.1f}%)")
-        tg(f"{emoji} *{coin} {pos['dir']}* {kind}\n"
-           f"• {pos['strategy']} | {R:+.2f}R\n"
-           f"• PnL: {usd:+.2f} USD\n"
-           f"• Equity: *${state['equity']:.2f}* ({eq_pct:+.1f}%)")
-
-        with open(TRADE_LOG, "a") as f:
-            f.write(json.dumps({"t": now_wib().isoformat(), "coin": coin, "dir": pos["dir"],
-                                "strategy": pos["strategy"], "kind": kind,
-                                "entry": pos["entry"], "exit": px,
-                                "R": round(R, 3), "usd": round(usd, 2),
-                                "equity": round(state["equity"], 2)}) + "\n")
+        record_close(state, pos, kind, px, R, usd, rm)
 
     if closed:
         log_equity(state)
@@ -1014,6 +1114,28 @@ def main():
     coins = sorted(cfg["coins"].keys(), key=lambda c: -cfg["coins"][c]["weight"])
     state = load_state()
     rm = cfg["_risk_model"]
+
+    global _EX
+    if LIVE:
+        import live_exec
+        _EX = live_exec.LiveExec()
+        eq0, wd0 = _EX.equity()
+        log(f"[LIVE] {_EX.network} | {_EX.address} | account ${eq0:.2f} | withdrawable ${wd0:.2f}")
+        ok, diffs = _EX.reconcile(state)
+        for line in diffs:
+            log(f"[LIVE] reconcile: {line}")
+        if not ok:
+            log("[LIVE] reconcile FAILED — local state does not match the exchange, refusing to trade")
+            tg("⛔ *LIVE reconcile failed*\n" + "\n".join(f"• {x}" for x in diffs[:6]))
+            raise SystemExit(2)
+        if not state.get("live_started"):
+            state["live_started"] = now_wib().isoformat()
+            state["live_baseline_equity"] = round(eq0, 2)
+            state["equity"] = round(eq0, 2)
+            state["peak_equity"] = round(eq0, 2)
+            log(f"[LIVE] baseline set to account value ${eq0:.2f}")
+        else:
+            state["equity"] = round(eq0, 2)
 
     total_strats = sum(len(c["strategies"]) for c in cfg["coins"].values())
     log(f"=== FUTURES BOT v4 | MODE={DISPLAY_MODE} | equity ${state['equity']:.2f} ===")
@@ -1048,6 +1170,17 @@ def main():
             today = now_wib().strftime("%Y-%m-%d")
             if state.get("day") != today:
                 state["day"] = today; state["day_pnl"] = 0.0; save_state(state)
+
+            if LIVE and _EX is not None:
+                # exchange-triggered exits are recorded from the fill stream
+                live_watch_closed(state, cfg)
+                try:
+                    eq_now, _ = _EX.equity()
+                    if eq_now > 0:
+                        state["equity"] = round(eq_now, 2)
+                        state["peak_equity"] = max(state.get("peak_equity", 0), state["equity"])
+                except Exception:
+                    pass
 
             check_exits(state, cfg)
 
@@ -1123,6 +1256,35 @@ def main():
                     sizing = size_position(state, sig, weighted)
                     if sizing["risk_usd"] < 0.5:
                         continue
+
+                    if LIVE and _EX is not None:
+                        # place the real entry, then rebase the signal on the fill
+                        is_limit = str(sig.get("entry_type", "market")).startswith("limit")
+                        fill = _EX.open_position(
+                            coin, sig["dir"], sizing["size"], sizing["leverage"],
+                            limit_px=sig.get("entry") if is_limit else None,
+                            post_only=is_limit,
+                        )
+                        if not fill.get("ok"):
+                            log(f"  live entry {coin} failed: {fill.get('error')}")
+                            tg(f"⚠️ *LIVE ENTRY FAILED* {coin} {sig['dir']}\n• {fill.get('error')}")
+                            continue
+                        fill_px = float(fill.get("entry") or sig["entry"])
+                        fill_sz = float(fill.get("size") or sizing["size"])
+                        sl_dist = abs(sig["entry"] - sig["sl"])
+                        tp_dist = abs(sig["tp"] - sig["entry"])
+                        sig["entry"] = round(fill_px, 8)
+                        sig["sl"] = round(fill_px - sl_dist if sig["dir"] == "LONG" else fill_px + sl_dist, 8)
+                        sig["tp"] = round(fill_px + tp_dist if sig["dir"] == "LONG" else fill_px - tp_dist, 8)
+                        sig["risk_px"] = round(sl_dist, 8)
+                        sig["risk_pct"] = round(sl_dist / fill_px * 100, 3)
+                        sizing["size"] = round(fill_sz, 8)
+                        sizing["notional"] = round(fill_sz * fill_px, 2)
+                        sizing["risk_usd"] = round(fill_sz * sl_dist, 2)
+                        sizing["leverage"] = int(fill.get("lev") or sizing["leverage"])
+                        sig["init_risk_usd"] = sizing["risk_usd"]
+                        sig["live_sl_oid"] = _EX.place_trigger(coin, sig["dir"] == "LONG", fill_sz, sig["sl"], "sl")
+                        sig["live_tp_oid"] = _EX.place_trigger(coin, sig["dir"] == "LONG", fill_sz, sig["tp"], "tp")
 
                     sig["timeframe"] = tf
                     state["open"][slot] = {**sig, **sizing, "opened_ts": time.time(), "mode": MODE}

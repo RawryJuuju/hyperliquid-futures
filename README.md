@@ -23,11 +23,11 @@
 This repository hosts an autonomous, quantitative trading system operating 24/7 on Hyperliquid Layer-1 perpetual contracts. Built with institutional risk boundaries, it pairs systematic trend expansion with intraday Smart Money Concepts (SMC/ICT), executing bracket orders directly against on-chain liquidity.
 
 ### Core Capabilities
-- **Multi-Engine Execution**: SMC Silver Bullet (5m Fair Value Gaps, Liquidity Sweeps), Multi-Timeframe Breakout (15m/1h), and Funding Rate Arbitrage (1h delta-neutral on majors).
-- **Session-Aware Risk Gating (v1.7)**: WIB-hour based risk multipliers per strategy family — Night (22-04) disables directional, only Funding Arb; Asia (04-08) Breakout full/SMC half; EU (08-14) ALL full; US (14-22) Swing 1h 1.2x, Breakout 15m 0.5x, SMC 0.7x.
-- **Post-Only Limit Order Execution (v1.6)**: Guaranteed maker rebates (0.002% vs 0.02% taker) with automatic fallback to market orders after 2 bars.
+- **Single-Engine Execution (v1.9.0)**: SMC Silver Bullet only — 5m Fair Value Gaps and liquidity sweeps across nine instruments. Breakout and funding-rate carry were retired after both ran negative expectancy.
+- **Session-Aware Risk Gating (v1.9.0)**: WIB-hour risk multipliers on one strategy family — Night (22-04) disabled, Asia (04-08) 0.5x, EU (08-13) 0.3x, US (14-21) 0.7x.
+- **Live Order Routing (v1.9.1)**: Signed EIP-712 orders straight to Hyperliquid — post-only limit entry with IOC fallback, reduce-only stop and target triggers, exchange-side reconciliation at startup, leverage clamped to each market's maximum.
 - **Volatility-Targeted Position Sizing (v1.6)**: Dynamic risk scaling inversely to realized ATR volatility targeting 2% daily portfolio vol.
-- **Dynamic Scale-Out**: Automated 33% partial profit locking at +1.0R with positive fee-buffered Breakeven trailing (+0.15R) to protect floating returns.
+- **Dynamic Scale-Out**: 50% partial profit at +1.5R, remainder runs to structure with a 1.5x ATR trail after +2.5R. No breakeven lock — it was measured to destroy R.
 - **Institutional Risk Safeguards**: Aggregate open risk caps, margin exhaustion throttles, drawdown dampeners, and correlation-cluster concurrency limits.
 - **Full Operational Web Stack**: Ultra-low-latency FastAPI web terminal with TradingView charts, WIB-normalized PnL calendar, and an immutable cryptographic version release registry.
 
@@ -186,6 +186,20 @@ python futures_bot.py
 python futures_dashboard.py
 ```
 Access the local monitoring dashboard at `http://localhost:8899`.
+
+### 5. Live Execution
+```bash
+# paper accounting (default, no orders leave the process)
+python futures_bot.py
+
+# real orders: requires a funded wallet + EIP-712 signing key
+FUT_EXEC=live FUT_NETWORK=mainnet python futures_bot.py
+```
+- `FUT_EXEC=live` routes every entry, partial and exit through `live_exec.LiveExec`.
+- Startup reconciliation compares `fut_state.json` against `clearinghouseState`; any size or side mismatch halts the bot instead of trading blind.
+- A reduce-only stop trigger is armed immediately after entry as the crash backstop; the engine still owns partials, trailing and time exits.
+- Leverage is clamped per market: 10x on ARB/AVAX/ENA/NEAR/SUI/WLD/ZEC, 5x on INJ/TAO.
+- `STOP_TRADING` file is honoured before every signed action.
 
 ---
 

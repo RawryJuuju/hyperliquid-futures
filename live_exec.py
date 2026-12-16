@@ -76,8 +76,12 @@ class LiveExec:
 
         self.acct = Account.from_key(key)
         self.address = self.acct.address
+        # Optional agent-wallet mode: the signing key can differ from the
+        # account it trades. Set FUT_ACCOUNT_ADDRESS to the master account.
+        self.account_address = (os.environ.get("FUT_ACCOUNT_ADDRESS", "").strip()
+                                or self.address)
         self.info = Info(self.base_url, skip_ws=True)
-        self.exch = Exchange(self.acct, self.base_url, account_address=self.address)
+        self.exch = Exchange(self.acct, self.base_url, account_address=self.account_address)
 
         self.sz_dec = {}
         self.max_lev = {}
@@ -102,7 +106,7 @@ class LiveExec:
 
     # --------------------------------------------------------------- account
     def account_state(self):
-        return self.info.user_state(self.address)
+        return self.info.user_state(self.account_address)
 
     def equity(self):
         st = self.account_state()
@@ -121,7 +125,7 @@ class LiveExec:
         return out
 
     def open_orders(self):
-        return self.info.frontend_open_orders(self.address)
+        return self.info.frontend_open_orders(self.account_address)
 
     # ---------------------------------------------------------------- parsing
     @staticmethod
@@ -241,7 +245,7 @@ class LiveExec:
     def fees_since(self, coin, since_ts):
         """Sum of fees paid on a coin since an epoch timestamp."""
         try:
-            fills = self.info.user_fills_by_time(self.address, int(since_ts * 1000))
+            fills = self.info.user_fills_by_time(self.account_address, int(since_ts * 1000))
         except Exception:
             return 0.0
         return sum(float(f.get("fee", 0) or 0) for f in fills or [] if f.get("coin") == coin)
@@ -250,7 +254,7 @@ class LiveExec:
         """Find a fill matching oid in the recent fill stream."""
         try:
             since = int((time.time() - 300) * 1000)
-            fills = self.info.user_fills_by_time(self.address, since)
+            fills = self.info.user_fills_by_time(self.account_address, since)
         except Exception:
             return None
         for f in fills or []:
@@ -294,7 +298,7 @@ class LiveExec:
     def last_fill(self, coin, since_ts):
         """Most recent fill for a coin after since_ts (epoch seconds)."""
         try:
-            fills = self.info.user_fills_by_time(self.address, int(since_ts * 1000) - 1000)
+            fills = self.info.user_fills_by_time(self.account_address, int(since_ts * 1000) - 1000)
         except Exception:
             return None
         out = None
@@ -397,7 +401,8 @@ class LiveExec:
         pos = self.positions()
         return {
             "network": self.network,
-            "address": self.address,
+            "address": self.account_address,
+            "signer": self.address,
             "equity": eq,
             "withdrawable": wd,
             "positions": pos,

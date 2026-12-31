@@ -50,3 +50,8 @@ slippage_log.jsonl
 *.pre-*
 *.bad_rebuild*
 *.bak
+
+# Runtime directories
+data/
+logs/
+backups/

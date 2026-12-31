@@ -1,0 +1,17 @@
+[Unit]
+Description=Hyperliquid book engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/hl-futures-engine
+ExecStart=/home/ubuntu/hl-futures-engine/.venv/bin/python /home/ubuntu/hl-futures-engine/engine/book_engine.py
+Restart=always
+RestartSec=15
+StandardOutput=append:/home/ubuntu/hl-futures-engine/logs/book_live.log
+StandardError=append:/home/ubuntu/hl-futures-engine/logs/book_live.log
+
+[Install]
+WantedBy=multi-user.target

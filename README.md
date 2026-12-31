@@ -103,48 +103,38 @@ Session-Aware Gating (v1.7): WIB-hour multipliers — Night dir=0/fund=1, Asia s
 
 ```text
 .
-├── futures_bot.py              # 24/7 autonomous trading loop daemon (v1.7 session gating)
-├── futures_dashboard.py        # Real-time FastAPI terminal & API gateway
-├── strategy_config.json        # Production configuration, asset parameters & risk rules
-├── versions.json               # Immutable release catalog and trade performance ledgers
-├── fut_state.json              # Runtime state (positions, equity, cooldowns)
-├── scripts/                    # Research & backtest scripts (gitignored)
-│   ├── backtest_smc.py
-│   ├── check_meta.py
-│   ├── dashboard.py
-│   ├── engine.py
-│   ├── hl_live_bot.py
-│   ├── hl_trader.py
-│   ├── research.py
-│   ├── research2.py
-│   ├── research3.py
-│   ├── research4.py
-│   ├── research5.py
-│   ├── research6.py
-│   ├── research_breakout.py
-│   ├── research_cand.py
-│   ├── research_final.py
-│   ├── research_grid.py
-│   ├── research_multi.py
-│   ├── scan_top30.py
-│   ├── scan_volume.py
-│   ├── stratlib.py
-│   ├── stratlib2.py
-│   ├── smc_lib.py
-│   ├── candidate_coins.json
-│   └── versions_gen.py
-├── static/                     # Static production assets
-│   ├── about.html              # System philosophy and methodology page
-│   ├── calendar.html           # Rendered daily PnL performance calendar
-│   ├── versions.html           # Rendered version release history
-│   ├── hl-apple-touch-icon.png
-│   ├── hl-favicon-16x16.png
-│   ├── hl-favicon-32x32.png
-│   └── lightweight-charts.js   # TradingView lightweight-charts library
-├── .control_pin                # Dashboard access PIN (chmod 600, gitignored)
-├── .control_pin.example        # Template for PIN setup
-├── futures-bot.service         # systemd service for trading daemon
-└── futures-dashboard.service   # systemd service for web terminal
+├── engine/                     # trading engine
+│   ├── futures_bot.py          # 24/7 autonomous trading loop daemon
+│   ├── live_exec.py            # EIP-712 signed Hyperliquid order router
+│   ├── book_engine.py          # live book engine (real L2 depth fills)
+│   ├── book_report.py          # book status report
+│   ├── realistic_fill.py       # execution model: latency, depth, fees
+│   ├── engine.py               # vectorised backtest engine
+│   ├── smc_lib.py              # SMC silver bullet signal library
+│   └── stratlib.py             # strategy helpers
+├── web/                        # dashboard and page generators
+│   ├── futures_dashboard.py    # FastAPI terminal & API gateway (:8899)
+│   ├── calendar_gen.py         # PnL calendar generator
+│   ├── pnl_gen.py              # all-time performance report generator
+│   ├── versions_gen.py         # versions page generator
+│   ├── versions_style.py       # versions page styling
+│   ├── versions.json           # release catalog and trade ledgers
+│   └── static/                 # rendered pages and assets
+├── ops/                        # services and runtime helpers
+│   ├── bot_commands.py         # Telegram command handler
+│   ├── slip_realtime.py        # L2 slippage monitor
+│   ├── futures-bot.service
+│   ├── futures-dashboard.service
+│   ├── book-live.service
+│   ├── slip-realtime.service
+│   └── futures-bot-commands.service
+├── config/
+│   └── strategy_config.json    # production configuration, asset parameters & risk rules
+├── data/                       # runtime state and ledgers (gitignored)
+├── logs/                       # service logs (gitignored)
+├── .control_pin                # dashboard access PIN (chmod 600, gitignored)
+├── .control_pin.example        # template for PIN setup
+└── README.md
 ```
 
 ---
@@ -180,20 +170,20 @@ chmod 600 .control_pin
 ### 4. Running the System
 ```bash
 # Launch the trading daemon
-python futures_bot.py
+python engine/futures_bot.py
 
 # In a separate process, start the web terminal
-python futures_dashboard.py
+python web/futures_dashboard.py
 ```
 Access the local monitoring dashboard at `http://localhost:8899`.
 
 ### 5. Live Execution
 ```bash
 # local book (default): no orders leave the process
-python futures_bot.py
+python engine/futures_bot.py
 
 # real orders: requires a funded wallet + EIP-712 signing key
-FUT_EXEC=live FUT_NETWORK=mainnet python futures_bot.py
+FUT_EXEC=live FUT_NETWORK=mainnet python engine/futures_bot.py
 ```
 - `FUT_EXEC=live` routes every entry, partial and exit through `live_exec.LiveExec`.
 - Startup reconciliation compares `fut_state.json` against `clearinghouseState`; any size or side mismatch halts the bot instead of trading blind.
@@ -208,7 +198,7 @@ FUT_EXEC=live FUT_NETWORK=mainnet python futures_bot.py
 - **Zero Credential Exposure**: Private keys and notification tokens are never committed to version control. They are resolved at runtime via external credential directories with strict POSIX permissions (`chmod 600`).
 - **PIN Protected Controls**: All manual overrides (emergency close, parameter modifications) require cryptographic verification.
 - **Production Data Stripping**: All public API endpoints strip proprietary infrastructure comments, internal backtest paths, and private host metadata.
-- **State & Logs Gitignored**: Runtime state (`fut_state.json`, `equity_curve.jsonl`, `fut_trades.jsonl`) and logs are excluded from version control.
+- **State & Logs Gitignored**: Runtime state (`data/fut_state.json`, `data/equity_curve.jsonl`, `data/fut_trades.jsonl`) and logs are excluded from version control.
 
 ---
 

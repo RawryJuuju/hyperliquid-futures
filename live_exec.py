@@ -71,7 +71,7 @@ class LiveExec:
             raise SystemExit("[FATAL] private key must be 0x + 64 hex characters")
 
         if dry_run is None:
-            dry_run = os.environ.get("FUT_EXEC", "book").lower() == "dry"
+            dry_run = os.environ.get("FUT_EXEC", "local").lower() == "dry"
         self.dry_run = bool(dry_run)
 
         self.acct = Account.from_key(key)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""book_report.py — status + performance of the realistic book book."""
+"""book_report.py — status + performance of the trading book."""
 import json, os, statistics, sys
 from datetime import datetime, timezone, timedelta
 
@@ -32,7 +32,7 @@ fills = load_jsonl(FILLS)
 eq = state.get("equity", 1000)
 start = 1000.0
 n = len(trades)
-print(f"═══ BOOK BOOK — {datetime.now(WIB).strftime('%Y-%m-%d %H:%M:%S WIB')} ═══")
+print(f"═══ TRADING BOOK — {datetime.now(WIB).strftime('%Y-%m-%d %H:%M:%S WIB')} ═══")
 print(f"equity      ${eq:,.2f}  ({eq-start:+,.2f} / {(eq/start-1)*100:+.2f}%)")
 print(f"peak        ${state.get('peak', start):,.2f}")
 print(f"trades      {n} closed, {len(state.get('open', {}))} open")

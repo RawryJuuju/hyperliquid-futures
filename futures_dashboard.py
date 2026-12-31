@@ -312,7 +312,7 @@ def api_execution():
     """Fee + slippage stats for the UI: maker share, bps, friction breakdown."""
     import statistics as _st
 
-    # ── book book (realistic fills) ──────────────────────────
+    # ── trading book (realistic fills) ─────────────────────────
     pstate = read_json(BOOK_STATE, {})
     ptrades = [r for r in read_lines(BOOK_TRADES) if r.get("event") == "close"]
     fills = [f for f in read_lines(BOOK_FILLS) if f.get("filled")]

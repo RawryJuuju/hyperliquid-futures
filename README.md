@@ -189,7 +189,7 @@ Access the local monitoring dashboard at `http://localhost:8899`.
 
 ### 5. Live Execution
 ```bash
-# book accounting (default, no orders leave the process)
+# local book (default): no orders leave the process
 python futures_bot.py
 
 # real orders: requires a funded wallet + EIP-712 signing key

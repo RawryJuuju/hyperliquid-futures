@@ -39,9 +39,9 @@ HL = "https://api.hyperliquid.xyz"
 MODE = os.environ.get("FUT_MODE", "active").lower()
 
 # v1.9.1 live execution switch. FUT_EXEC=live routes every order through
-# live_exec.LiveExec; the default stays book so behaviour is unchanged until
+# live_exec.LiveExec; the default stays local so behaviour is unchanged until
 # the operator flips it and funds the wallet.
-EXEC_MODE = os.environ.get("FUT_EXEC", "book").lower()
+EXEC_MODE = os.environ.get("FUT_EXEC", "local").lower()
 LIVE = EXEC_MODE == "live"
 _EX = None
 
@@ -935,7 +935,7 @@ def record_close(state, pos, kind, px, R, usd, rm):
 
     fee_usd = pos.get("fee_total_usd")
     if fee_usd is None:
-        # book path: the engine charges FEE_ROUNDTRIP on the exit notional
+        # local path: the engine charges FEE_ROUNDTRIP on the exit notional
         fee_usd = pos.get("size", 0) * px * FEE_ROUNDTRIP
     rec = {"t": now_wib().isoformat(), "coin": coin, "dir": pos["dir"],
            "strategy": pos["strategy"], "kind": kind,
@@ -947,7 +947,7 @@ def record_close(state, pos, kind, px, R, usd, rm):
            "fee": round(fee_usd, 4),
            "slip_entry_bps": pos.get("entry_slip_bps"),
            "slip_exit_bps": pos.get("exit_slip_bps"),
-           "mode": "live" if LIVE else "book"}
+           "mode": "live" if LIVE else "local"}
     with open(TRADE_LOG, "a") as f:
         f.write(json.dumps(rec) + "\n")
 

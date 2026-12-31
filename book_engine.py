@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-live_book.py — book trading that actually behaves like real trading.
+book_engine.py — live book that fills against real order-book depth.
 
 The existing futures_bot.py assumes:
   - entry fills at the exact close price
@@ -13,9 +13,9 @@ realistic_fill.ExecutionSim, which polls the live L2 book, applies latency,
 walks depth, and charges maker/taker correctly.
 
 Run:
-  python3 live_book.py                  # continuous
-  python3 live_book.py --once           # single scan
-  python3 live_book.py --coin INJ       # single coin
+  python3 book_engine.py                 # continuous
+  python3 book_engine.py --once          # single scan
+  python3 book_engine.py --coin INJ      # single coin
 """
 import json, os, sys, time, statistics
 from datetime import datetime, timezone, timedelta
@@ -264,7 +264,7 @@ def main():
     if coin_filter:
         coins = [coin_filter]
 
-    log(f"live book trading | {len(coins)} coins | equity ${state['equity']:.2f} "
+    log(f"book engine | {len(coins)} coins | equity ${state['equity']:.2f} "
         f"| open {len(state['open'])}")
 
     while True:

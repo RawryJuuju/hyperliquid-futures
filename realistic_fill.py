@@ -2,7 +2,7 @@
 """
 realistic_fill.py — realistic execution simulator for Hyperliquid perps.
 
-Models what the current book ledger ignores:
+Models what the engine ledger ignores:
   1. latency      — signal to order arrival, price drifts
   2. book walk    — market orders fill across real depth, not at mid
   3. maker queue  — limit orders only fill if price trades through

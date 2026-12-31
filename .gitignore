@@ -38,3 +38,15 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Runtime data (regenerated, large)
+book_fills.jsonl
+book_trades.jsonl
+book_state.json
+slippage_log.jsonl
+
+# Local backups / snapshots
+*.pre_*
+*.pre-*
+*.bad_rebuild*
+*.bak

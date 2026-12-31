@@ -47,7 +47,7 @@ This repository hosts an autonomous, quantitative trading system operating 24/7 
 │   • TradingView Charts │  State  │           (futures_bot.py)               │
 │   • Position Controls  │  Sync   ├──────────────────────────────────────────┤
 │   • Real-Time Metrics  │         │ • Engine: SMC Silver Bullet (5m)         │
-└────────────────────────┘         │ • Engine: Multi-TF Breakout (15m/1h)     │
+└────────────────────────┘         │ • Risk: Session Multipliers & Clusters   │
                                    │ • Money Management & Correlation Cluster │
 ┌────────────────────────┐         │ • Dynamic Scale-Out & Trailing BE Engine │
 │  Automated Reporting   │         └──────────────────┬───────────────────────┘
@@ -177,12 +177,12 @@ python web/futures_dashboard.py
 ```
 Access the local monitoring dashboard at `http://localhost:8899`.
 
-### 5. Live Execution
+### 5. Execution Modes
 ```bash
-# local book (default): no orders leave the process
+# engine loop
 python engine/futures_bot.py
 
-# real orders: requires a funded wallet + EIP-712 signing key
+# exchange routing: requires a funded wallet + EIP-712 signing key
 FUT_EXEC=live FUT_NETWORK=mainnet python engine/futures_bot.py
 ```
 - `FUT_EXEC=live` routes every entry, partial and exit through `live_exec.LiveExec`.

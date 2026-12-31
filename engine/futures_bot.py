@@ -4,7 +4,7 @@
 Hyperliquid Futures Bot v4 — DUAL STRATEGY per coin
 ====================================================
 Each coin can run two strategies simultaneously (in parallel).
-Hasil walk-forward: combined +242R vs single +173.6R (+39%).
+Walk-forward result: combined +242R vs single +173.6R (+39%).
 
 Available strategies:
   breakout    : close tembus channel N-bar, searah tren 15m+1h
@@ -38,9 +38,8 @@ HL = "https://api.hyperliquid.xyz"
 
 MODE = os.environ.get("FUT_MODE", "active").lower()
 
-# v1.9.1 live execution switch. FUT_EXEC=live routes every order through
-# live_exec.LiveExec; the default stays local so behaviour is unchanged until
-# the operator flips it and funds the wallet.
+# v1.9.1 execution switch. FUT_EXEC=live routes every order through
+# live_exec.LiveExec (signed EIP-712 orders on Hyperliquid).
 EXEC_MODE = os.environ.get("FUT_EXEC", "local").lower()
 LIVE = EXEC_MODE == "live"
 _EX = None
